@@ -1,0 +1,158 @@
+x-e2e-common-environment: &e2e-common-environment
+  SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://e2e-eureka:8761/eureka/
+
+  DB_USERNAME: ${POSTGRES_USER}
+  DB_PASSWORD: ${POSTGRES_PASSWORD}
+
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USERNAME: ${RABBITMQ_USER}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  SPRING_RABBITMQ_VIRTUAL_HOST: /icms_e2e
+
+  JWT_SECRET: ${JWT_SECRET}
+
+services:
+
+  # -------------------------------
+  # E2E Eureka Server
+  # -------------------------------
+  e2e-eureka-server:
+    image: icms-eureka-server:1.0
+    container_name: icms-e2e-eureka-server
+    restart: unless-stopped
+    networks:
+      icms-network:
+        aliases:
+          - e2e-eureka
+
+  # -------------------------------
+  # Email Capture Service
+  # -------------------------------
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: icms-e2e-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8026:8025"
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # Customer Service
+  # -------------------------------
+  customer-service-e2e:
+    image: icms-customer-service:1.0
+    container_name: icms-customer-service-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: customer-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/icms_customerdb_e2e
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # Policy Service
+  # -------------------------------
+  policy-service-e2e:
+    image: icms-policy-service:1.0
+    container_name: icms-policy-service-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: policy-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/icms_policydb_e2e
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # Claim Service
+  # -------------------------------
+  claim-service-e2e:
+    image: icms-claim-service:1.0
+    container_name: icms-claim-service-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: claim-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/icms_claimdb_e2e
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # Notification Service
+  # -------------------------------
+  notification-service-e2e:
+    image: icms-notification-service:1.0
+    container_name: icms-notification-service-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: notification-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/icms_notificationdb_e2e
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # Email Service
+  # -------------------------------
+  email-service-e2e:
+    image: icms-email-service:1.0
+    container_name: icms-email-service-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: email-service
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USERNAME: "noreply@icms.test"
+      SMTP_PASSWORD: ""
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "false"
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # Auth Service
+  # -------------------------------
+  auth-service-e2e:
+    image: icms-auth-service:1.0
+    container_name: icms-auth-service-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: auth-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/icms_authdb_e2e
+      ICMS_BOOTSTRAP_ADMIN_ENABLED: "true"
+      ICMS_BOOTSTRAP_ADMIN_EMAIL: ${E2E_ADMIN_EMAIL:?E2E_ADMIN_EMAIL is required}
+      ICMS_BOOTSTRAP_ADMIN_PASSWORD: ${E2E_ADMIN_PASSWORD:?E2E_ADMIN_PASSWORD is required}
+      E2E_ADMIN_EMAIL : ${E2E_ADMIN_EMAIL}
+      E2E_ADMIN_PASSWORD : ${E2E_ADMIN_PASSWORD}
+    networks:
+      - icms-network
+
+  # -------------------------------
+  # API Gateway
+  # -------------------------------
+  api-gateway-e2e:
+    image: icms-api-gateway:1.0
+    container_name: icms-api-gateway-e2e
+    restart: unless-stopped
+    environment:
+      <<: *e2e-common-environment
+      SPRING_APPLICATION_NAME: api-gateway
+    ports:
+      - "127.0.0.1:8090:8080"
+    networks:
+      - icms-network
+
+# -------------------------------
+# Existing Docker Network
+# -------------------------------
+networks:
+  icms-network:
+    external: true
+    name: icms_docker_default

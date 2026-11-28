@@ -1,0 +1,231 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: icms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db/01-create-databases.sql:/docker-entrypoint-initdb.d/01-create-databases.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d postgres
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: icms-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "127.0.0.1:5673:5672"
+      - "127.0.0.1:15673:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test:
+        - CMD
+        - rabbitmq-diagnostics
+        - -q
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  eureka-server:
+    image: icms-eureka-server:1.0
+    container_name: icms-eureka-server
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8761:8761"
+
+  config-server:
+    image: icms-config-server:1.0
+    container_name: icms-config-server
+    restart: unless-stopped
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+    ports:
+      - "127.0.0.1:8888:8888"
+    depends_on:
+      - eureka-server
+
+  customer-service:
+    image: icms-customer-service:1.0
+    container_name: icms-customer-service
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: customer-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      DB_URL: jdbc:postgresql://postgres:5432/icms_customerdb
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_VIRTUAL_HOST: /icms_dev
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      - postgres
+      - rabbitmq
+      - eureka-server
+      - config-server
+  
+  policy-service:
+    image: icms-policy-service:1.0
+    container_name: icms-policy-service
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: policy-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      DB_URL: jdbc:postgresql://postgres:5432/icms_policydb
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_VIRTUAL_HOST: /icms_dev
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "127.0.0.1:8082:8082"
+    depends_on:
+      - postgres
+      - rabbitmq
+      - eureka-server
+      - config-server
+      
+  claim-service:
+    image: icms-claim-service:1.0
+    container_name: icms-claim-service
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: claim-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      DB_URL: jdbc:postgresql://postgres:5432/icms_claimdb
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_VIRTUAL_HOST: /icms_dev
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "127.0.0.1:8083:8083"
+    depends_on:
+      - postgres
+      - rabbitmq
+      - eureka-server
+      - config-server
+
+  notification-service:
+    image: icms-notification-service:1.0
+    container_name: icms-notification-service
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: notification-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      DB_URL: jdbc:postgresql://postgres:5432/icms_notificationdb
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_VIRTUAL_HOST: /icms_dev
+    ports:
+      - "127.0.0.1:8084:8084"
+    depends_on:
+      - postgres
+      - rabbitmq
+      - eureka-server
+      - config-server
+  
+  email-service:
+    image: icms-email-service:1.0
+    container_name: icms-email-service
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: email-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_VIRTUAL_HOST: /icms_dev
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USERNAME: ${SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+    ports:
+      - "127.0.0.1:8085:8085"
+    depends_on:
+        - postgres
+        - rabbitmq
+        - eureka-server
+        - config-server
+
+  auth-service:
+    image: icms-auth-service:1.0
+    container_name: icms-auth-service
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: auth-service
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      DB_URL: jdbc:postgresql://postgres:5432/icms_authdb
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_VIRTUAL_HOST: /icms_dev
+      JWT_SECRET: ${JWT_SECRET}
+      ICMS_BOOTSTRAP_ADMIN_ENABLED: ${ICMS_BOOTSTRAP_ADMIN_ENABLED:-false}
+      #BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      #BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+    ports:
+      - "127.0.0.1:8086:8086"
+    depends_on:
+      - postgres
+      - rabbitmq
+      - eureka-server
+      - config-server
+
+  api-gateway:
+    image: icms-api-gateway:1.0
+    container_name: icms-api-gateway
+    restart: unless-stopped
+    environment:
+      SPRING_APPLICATION_NAME: api-gateway
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - eureka-server
+      - config-server
+volumes:
+  postgres-data:
+  rabbitmq-data:
